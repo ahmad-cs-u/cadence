@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {handleWorkspace} from "../lib/backend.mjs";
 import {initial} from "../lib/student.mjs";
+import {createHash} from "node:crypto";
 
 const config={SUPABASE_URL:"https://example.supabase.co",SUPABASE_PUBLISHABLE_KEY:"sb_publishable_example"};
 const origin="https://cadence.example";
@@ -15,6 +16,46 @@ test("guest mode, same-origin checks and unverified writes",async()=>{
   assert.deepEqual(await guest.json(),{configured:false});
   assert.equal((await handleWorkspace(request("PUT",{},"https://elsewhere.example"),jar,config)).status,403);
   assert.equal((await handleWorkspace(request("PUT",{}),jar,config)).status,401);
+});
+
+test("confirmation binds the returned code to the signup browser and consumes the verifier once",async()=>{
+  const jar=new Map();
+  jar.set=(key,value,options)=>Map.prototype.set.call(jar,key,{value,...options});
+  const calls=[];
+  const send=async(url,options)=>{
+    calls.push({url:new URL(url),body:JSON.parse(options.body)});
+    if(url.includes("/signup"))return Response.json({id:"user"});
+    return Response.json({access_token:"access",refresh_token:"refresh",expires_in:3600});
+  };
+  const post=body=>handleWorkspace(request("POST",body),jar,config,send);
+  const signup=await post({action:"signup",email:"u@example.org",password:"test-only"});
+  assert.deepEqual(await signup.json(),{confirm:true});
+  assert.equal(calls[0].url.searchParams.get("redirect_to"),origin+"/");
+  const secret=jar.get("cadence-signup-verifier");
+  assert.ok(secret.httpOnly && secret.secure);
+  assert.equal(calls[0].body.code_challenge_method,"s256");
+  assert.equal(calls[0].body.code_challenge,createHash("sha256").update(secret.value).digest("base64url"));
+  const callback={action:"confirm",code:"confirmation-code"};
+  assert.equal((await handleWorkspace(request("POST",callback),new Map(),config,send)).status,400);
+  assert.deepEqual(await (await post(callback)).json(),{signedIn:true});
+  assert.equal(calls[1].url.searchParams.get("grant_type"),"pkce");
+  assert.deepEqual(calls[1].body,{auth_code:callback.code,code_verifier:secret.value});
+  assert.equal(jar.get("cadence-access").value,"access");
+  assert.equal(jar.get("cadence-refresh").value,"refresh");
+  assert.equal(jar.get("cadence-signup-verifier").maxAge,0);
+  assert.equal((await post(callback)).status,400);
+  assert.equal(calls.length,2);
+});
+
+test("failed email exchange and unconfirmed sign-in give actionable messages without setting a session",async()=>{
+  const jar=new Map([["cadence-signup-verifier",{value:"temporary"}]]);
+  const send=async()=>Response.json({error_code:"email_not_confirmed"},{status:400});
+  const post=body=>handleWorkspace(request("POST",body),jar,config,send);
+  const error=await post({action:"confirm",code:"expired-code"});
+  assert.match((await error.json()).error,/expired/);
+  const login=await post({action:"login",email:"u@example.org",password:"test-only"});
+  assert.match((await login.json()).error,/unconfirmed/);
+  assert.equal(jar.size,1);
 });
 
 test("authenticated API sends a user token to RPCs, rejects invalid saves and handles stale revisions",async()=>{

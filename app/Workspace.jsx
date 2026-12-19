@@ -24,10 +24,30 @@ function localData() {
   return data;
 }
 
-function Account({onClose}) {
+// Read the return once, before rendering a guest workspace. Never put credentials
+// from older implicit links into storage or accept them as a new session.
+async function completeRegistration() {
+  const url=new URL(location.href);
+  const hash=new URLSearchParams(url.hash.slice(1));
+  const code=url.searchParams.get("code");
+  const failed=["error","error_code","error_description"].some(k=>hash.has(k)||url.searchParams.has(k));
+  const legacy=hash.has("access_token") || hash.has("refresh_token");
+  if (!code && !failed && !legacy) return "";
+  for(const key of ["code","error","error_code","error_description","sb_flow_id"]) url.searchParams.delete(key);
+  url.hash="";
+  history.replaceState(history.state,"",url.pathname+url.search);
+  if(failed) return "This email link is invalid, expired or already used. If you already confirmed, sign in below.";
+  if(!code) return "This link uses the previous confirmation flow. Sign in with your email and password to continue.";
+  try {
+    await request("POST",{action:"confirm",code});
+    return "Sign in with your password to finish opening your account.";
+  } catch(e) {return e.message;}
+}
+
+function Account({onClose,initialMessage}) {
   const ref=useRef(null);
   const [signup,setSignup]=useState(false);
-  const [message,setMessage]=useState("");
+  const [message,setMessage]=useState(initialMessage);
   const [waiting,busy]=useState(false);
   useEffect(()=>{ref.current.showModal();},[]);
   async function submit(e) {
@@ -38,7 +58,7 @@ function Account({onClose}) {
     try {
       const res=await request("POST",{action:signup?"signup":"login",email:fields.get("email").trim(),password:fields.get("password")});
       if (res.confirm) {
-        setMessage("Check your inbox, confirm your email, then sign in here.");
+        setMessage("Open the confirmation email in this browser to sign in automatically. If you confirm on another device, sign in here with your password.");
         setSignup(false);
       } else location.reload();
     } catch(e){setMessage(e.message);}
@@ -95,6 +115,8 @@ export function Workspace({children}) {
   const [data,update]=useState(null);
   const [error,report]=useState("");
   const [modal,show]=useState(false);
+  const [signInHint,setSignInHint]=useState("");
+  const confirmation=useRef(null);
   const [busy,setBusy]=useState(false);
   const [temporary,setTemporary]=useState(false);
 
@@ -110,10 +132,20 @@ export function Workspace({children}) {
     let disposed=false;
     async function load(){
       try {
+        // React development mode can run this effect twice. Reuse the one-time exchange.
+        confirmation.current ??= completeRegistration();
+        const hint=await confirmation.current;
+        if(disposed) return;
         const r=location.protocol==="file:"?{configured:false}:await request("GET");
         if(disposed) return;
         setRemote(r);
-        if (!r.user) loadGuest();
+        if (!r.user) {
+          loadGuest();
+          if (hint && r.configured) {
+            setSignInHint(hint);
+            show(true);
+          }
+        }
         else if (r.data) update(r.data);
       } catch(e){ if(!disposed) report(e.message); }
     }
@@ -155,6 +187,6 @@ export function Workspace({children}) {
     temporary?"Temporary guest session":"Guest · Saved in this browser";
   return <>
     {children({data,update,account,status,user,error})}
-    {modal && <Account onClose={()=>show(false)}/>}
+    {modal && <Account initialMessage={signInHint} onClose={()=>{show(false);setSignInHint("");}}/>}
   </>;
 }
