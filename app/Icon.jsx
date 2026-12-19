@@ -1,4 +1,7 @@
 const paths = {
+  Timetable:"M3 4h18v16H3zM3 9h18M3 14h18M9 9v11m6-11v11",
+  Exams:"M6 3h9l4 4v14H5V3zM14 3v5h5M9 12h6m-6 4h4",
+  account:"M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0",
   brand: "M2 10v4m5-9v14m5-17v20m5-15v10m5-7v4",
   Overview: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   Planner: "M7 3v4m10-4v4M3 10h18M5 5h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V7q0-2 2-2M8 15l3 3 5-5",

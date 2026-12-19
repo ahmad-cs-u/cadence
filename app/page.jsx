@@ -1,15 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { attendance, budget, categories, colors, dateLabel, gpa, initial, offset, pakistanDate } from "../lib/student.mjs";
+import { attendance, budget, categories, colors, dateLabel, gpa, offset, pakistanDate } from "../lib/student.mjs";
+import { Workspace } from "./Workspace";
+import Schedule, { CourseDetail } from "./Schedule";
 import Icon from "./Icon";
 import Focus from "./Focus";
 import Editor from "./Editor";
 
-const pages = ["Overview", "Planner", "Courses", "Wallet", "Focus"];
-const storage = "cadence.v1";
+const pages = ["Overview", "Planner", "Courses", "Timetable", "Exams", "Wallet", "Focus"];
 const rupees = amount => "Rs. " + amount.toLocaleString("en-US");
-const label = p => p === "Focus" ? "Focus room" : p;
+const label = p => ({Focus:"Focus room",Exams:"Date sheet"}[p] || p);
 
 function Heading({title, target, go, children}) {
   return <div className="between heading"><h2>{title}</h2>
@@ -17,10 +18,12 @@ function Heading({title, target, go, children}) {
 }
 
 export default function Page() {
+  return <Workspace>{props=><Dashboard {...props}/>}</Workspace>;
+}
+
+function Dashboard({data,update,account,status,user,error}) {
   const [view, go] = useState("Overview");
-  const [data, update] = useState(null);
-  const [today, setDay] = useState("");
-  const [problem, warn] = useState("");
+  const [today, setDay] = useState(pakistanDate);
   const [editor, setEditor] = useState(null);
   const [quick, setQuick] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -28,25 +31,9 @@ export default function Page() {
   const [notice, notify] = useState("");
   const [filter, choose] = useState("All");
   useEffect(()=>{
-    const date = pakistanDate();
-    setDay(date);
-    try {
-      const raw = localStorage.getItem(storage);
-      const loaded = raw ? JSON.parse(raw) : initial(date);
-      if (!["courses","tasks","sessions","expenses"].every(k=>Array.isArray(loaded?.[k]))) throw Error();
-      update(loaded);
-    } catch {
-      warn("Cannot load saved records. Changes will only last until you reload.");
-      update(initial(date));
-    }
     const timer = setInterval(()=>setDay(pakistanDate()), 15000);
     return ()=>clearInterval(timer);
   },[]);
-  useEffect(()=>{
-    if (!data || problem) return;
-    try { localStorage.setItem(storage, JSON.stringify(data)); }
-    catch { warn("Browser storage unavailable. Changes are temporary."); }
-  },[data, problem]);
   useEffect(()=>{
     if (!notice) return;
     const timer = setTimeout(()=>notify(""),4500);
@@ -55,11 +42,16 @@ export default function Page() {
   const finish = useCallback(minutes=>{
     update(d=>({...d,sessions:[{date:pakistanDate(),minutes,id:crypto.randomUUID()},...d.sessions]}));
     notify(minutes + " minutes of focus logged.");
-  },[]);
-  if(!data) return <main className="loading">Opening Cadence…</main>;
+  },[update]);
 
   const overview = view==="Overview";
-  const edit = (kind,item) => { setEditor({kind,item}); setQuick(false); setMenu(false); };
+  const edit = (kind,item) => {
+    if ((kind==="Class" || kind==="Exam") && !data.courses.length) {
+      notify("Add a course first.");
+      kind="Course";
+    }
+    setEditor({kind,item}); setQuick(false); setMenu(false);
+  };
   function navigate(p) {
     go(p);
     choose("All");
@@ -68,8 +60,8 @@ export default function Page() {
     window.scrollTo(0,0);
   }
   function clear() {
-    if(!confirm("Clear all records, including sample data? This cannot be undone.")) return;
-    update({...data,tasks:[],expenses:[],sessions:[],courses:[]});
+    if(!confirm(user?"Delete all records for this account across all devices? This cannot be undone.":"Clear all guest records, including sample data? This cannot be undone.")) return;
+    update({...data,tasks:[],expenses:[],sessions:[],courses:[],classes:[],exams:[]});
     setReset(x=>x+1);
     setEditor(null);
     navigate("Overview");
@@ -82,7 +74,7 @@ export default function Page() {
   const pending = data.tasks.filter(t=>!t.done).length;
   const formatDate = date => date===today?"Today":date===offset(today,1)?"Tomorrow":dateLabel(date);
   const open = overview?navigate:null;
-  const addKind = { Planner:"Task", Courses:"Course", Wallet:"Expense" }[view];
+  const addKind = { Planner:"Task", Courses:"Course", Wallet:"Expense", Timetable:"Class", Exams:"Exam" }[view];
   return <div className="shell" onKeyDown={e=>{if(e.key==="Escape"){setMenu(false);setQuick(false);}}}>
     {menu && <button className="shade" aria-label="Close navigation" onClick={()=>setMenu(false)}/>}
     <aside className={menu?"visible":""}>
@@ -91,6 +83,7 @@ export default function Page() {
       <nav>{pages.map(p=><button key={p} aria-current={view===p?"page":undefined} onClick={()=>navigate(p)}>
         <Icon name={p}/>{label(p)}{p==="Planner" && pending>0 && <b>{pending}</b>}</button>)}</nav>
       <div className="spacer"/>
+      {account}
       <button className="settings" onClick={()=>edit("Settings")}><Icon name="Settings"/>Settings</button>
       <button className="profile" onClick={()=>edit("Settings")}><strong>{data.name[0].toUpperCase()}</strong>
         <span>{data.name}<small>{data.semester}</small></span><Icon name="edit" size={16}/></button>
@@ -105,12 +98,13 @@ export default function Page() {
           <button className="primary" onClick={()=>addKind?edit(addKind):setQuick(!quick)} aria-expanded={overview?quick:undefined}>
             <Icon name="plus" size={18}/>{overview?"Quick add":"Add "+addKind.toLowerCase()}</button>
           {quick && <><button className="dismiss" aria-label="Close quick add" onClick={()=>setQuick(false)}/>
-            <div className="options">{["Task","Expense","Course"].map(k=><button key={k} onClick={()=>edit(k)}>Add {k.toLowerCase()}</button>)}</div></>}
+            <div className="options">{["Task","Expense","Course","Class","Exam"].map(k=><button key={k} onClick={()=>edit(k)}>Add {k.toLowerCase()}</button>)}</div></>}
         </div>}
       </header>
-      {problem && <p role="alert">{problem}</p>}
+      {error && <p role="alert">{error}</p>}
       <div className={overview?"grid":"stack"}>
         <div hidden={!overview && view!=="Focus"}><Focus full={view==="Focus"} onFinish={finish} resetKey={resetKey}/></div>
+        {(view==="Timetable"||view==="Exams") && <Schedule data={data} edit={edit} today={today} exams={view==="Exams"}/>}
         {view==="Focus" && <section className="card">
           <Heading title="Focus history"><small>{focused} min today</small></Heading>
           <p>Finish a full timer to log a session. Music plays independently of the timer.</p>
@@ -147,7 +141,7 @@ export default function Page() {
                 update({...data,tasks:data.tasks.map(x=>x.id===t.id?{...x,done:!x.done}:x)})}/>
               <button className="full grow" onClick={()=>edit("Task",t)}>
                 <span className="grow"><span className={t.done?"strike":""}>{t.title}</span>
-                  <small><i className="dot" style={{background:colors[courseIndex%4]||"#aaa"}}/>{data.courses[courseIndex]?.title||"Personal"}</small></span>
+                  <small><i className="dot" style={{background:colors[courseIndex%4]||"#aaa"}}/>{t.type!=="Task"?t.type+" · ":""}{data.courses[courseIndex]?.title||"Personal"}</small></span>
                 <span className={"due "+(t.date<=today&&!t.done?"soon":"")}>{t.done?"Done":formatDate(t.date)}</span>
               </button>
             </div>;
@@ -165,14 +159,14 @@ export default function Page() {
             return <button className="course" key={c.id} onClick={()=>edit("Course",c)}>
               <span className="between"><span>{c.title}</span><strong style={{color}}>{percent===null?"—":Number(percent.toFixed(1))+"%"}</strong></span>
               <span className="bar"><i style={{width:(percent||0)+"%",background:color}}/></span>
-              {!overview && <small>{c.attended}/{c.held} classes · {advice} · {c.credits} credit hours · {c.points??"No"} grade points</small>}
+              {!overview && <><small>{c.attended}/{c.held} classes · {advice}</small><CourseDetail course={c} data={data}/></>}
             </button>;
           })}
         </section>}
       </div>
-      <footer><Icon name="clock" size={15}/> {focused} min focused today <span>·</span> {problem?"Temporary session":"Saved in this browser"}</footer>
+      <footer><Icon name="clock" size={15}/> {focused} min focused today <span>·</span> {status}</footer>
     </main>
-    {editor && <Editor {...{editor,data,update,today,clear}} close={()=>setEditor(null)}/>}
+    {editor && <Editor {...{editor,data,update,today,clear,user}} close={()=>setEditor(null)}/>}
     {notice && <div role="status">{notice}</div>}
   </div>;
 }

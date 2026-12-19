@@ -106,6 +106,37 @@ form input,select{display:block;width:100%;font-size:16px;font-weight:400;paddin
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .danger,[role=alert]{color:#ab4131}
 [role=status]{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);padding:14px 24px;border-radius:12px;color:#fff}
+.welcome{max-width:510px;margin:8vh auto;padding:20px}
+.authMessage[role=status]{position:static;transform:none;background:#edf5ef;color:var(--ink)}
+.saveError{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px;border-radius:10px;background:#ffebde;font-size:14px}
+.saveError a{color:var(--green)}
+.primary:disabled{opacity:.55;cursor:default}
+.counts{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.counts>span{font-size:13px;font-weight:400;background:#eef5ee;color:#27614f;padding:6px 10px;border-radius:8px}
+.counts>span+span{background:#f3f0fb;color:#5c5286}
+.stack .course+.course{border-top:1px solid var(--line)}
+.day{display:grid;grid-template-columns:160px minmax(0,1fr);gap:14px;border-top:1px solid var(--line);padding:16px 0;align-items:center}
+.dayName{font-weight:600}
+.active .dayName,.active .dayName small{color:var(--green)}
+.events{display:grid;gap:9px}
+.event{display:grid;grid-template-columns:115px minmax(0,1fr) 20px;gap:16px;align-items:center;border-left:4px solid;background:#f6f7f3;border-radius:9px;padding:13px 16px;overflow-wrap:anywhere;font-weight:600}
+.event b{font-variant-numeric:tabular-nums;font-size:14px}
+.event:hover{background:#ecf2ed}
+.event svg{color:var(--muted)}
+dialog{overflow-wrap:anywhere}
+@media(max-height:800px){
+  aside{padding-top:20px}
+  .eyebrow{padding-top:22px}
+  aside button{padding-block:10px}
+  .spacer{min-height:12px}
+}
+@media(max-width:740px){
+  .day{grid-template-columns:minmax(0,1fr);gap:8px}
+  .dayName{display:flex;gap:10px;align-items:center}
+  .schedule .heading{flex-wrap:wrap}
+  .event{grid-template-columns:minmax(0,1fr) 20px;gap:4px;padding:10px 12px}
+  .event b{grid-column:1/-1;color:var(--green)}
+}
 @media(max-width:1160px){
   aside{width:200px;padding-inline:12px}
   main{margin-left:200px;padding-inline:24px}

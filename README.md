@@ -1,29 +1,41 @@
 # Cadence
 
-A Next.js App Router dashboard for Pakistani university students. Track coursework, attendance, expenses and focus sessions in one browser. No API key or external account is required.
+A Next.js App Router dashboard for Pakistani university students. Use guest mode locally or sign in with Supabase to save your semester across devices.
 
 ## Local development
 
 Use an active Node.js LTS release with npm. In the folder containing package.json, run the following commands.
 
 ```sh
-npm install
+npm ci
 npm test
 npm run dev
 ```
 
-Visit http://localhost:3000. After the first online install, commit the generated package-lock.json. Use npm ci on subsequent clean installs.
+Visit http://localhost:3000. The committed package-lock.json records the dependency versions. Skip npm ci if already installed.
+
+## Connect a Supabase project
+
+1. Create a fresh hosted project in the [Supabase dashboard](https://supabase.com/dashboard). In SQL Editor, open a new query, paste the entire contents of [supabase/setup.sql](supabase/setup.sql), and run it. The seven tables live in the `cadence` schema. Keep that schema private and the public Data API enabled.
+2. In the project Connect dialog copy the project URL and the publishable key starting with `sb_publishable_`. Put them in `.env.local` beside package.json, using the two variable names from [.env.example](.env.example). Never enter a service role key, secret key or database password here.
+3. In Authentication → URL Configuration, use http://localhost:3000 as the site URL while developing. For production set this to the final HTTPS site. Keep email confirmation enabled for sign-ups.
+4. Restart the dev server. Choose **Sign in → New to Cadence? Create an account**, confirm the email and sign in. Start empty or copy this browser's guest records once. The guest copy remains separate.
+5. Add a course and wait for **Saved to Supabase**. Sign in from a second browser to verify persistence. A different account should start with an empty workspace setup screen.
+
+The same-origin Next.js endpoint at `/api/workspace` manages the session using HttpOnly cookies. It validates the student session, checks inputs and calls two PostgreSQL functions using the student's token. Row-level security compares ownership to `auth.uid()`. Each save writes one student's small workspace in a transaction and checks its revision. Concurrent edits require a reload. Download unsaved edits before reloading after a conflict. This is a semester-scale implementation with a 1 MB save limit.
 
 ## Make it yours
 
-Settings lets you change your first name, semester, attendance target and monthly PKR allowance. Choose **Clear records** to start without the example courses, tasks, expenses or focus history. This action removes all records from the current browser. It preserves your settings.
+Settings lets you change your first name, semester, attendance target and monthly PKR allowance. **Clear records** removes the active workspace records and preserves settings. Signed-in changes apply across devices.
 
-- **Planner** tracks upcoming deadlines. Select a task to edit it, or check its box to finish it.
+- **Planner** tracks tasks, quizzes and assignments. Choose a course and assessment type to count an item. Each course starts with a minimum target of four quizzes and four assignments. Completing an item updates the course totals.
 - **Courses** uses the credit-weighted mean of entered grade points on a 4.0 scale. Blank grades are excluded. The attendance estimate assumes each recorded class counts equally. Check your university's rules for labs or excused absences.
+- **Timetable** schedules recurring classes. Four credits default to three theory credits (two 90-minute meetings) and a single three-hour lab each week. A four-credit course still carries four GPA credits. Adjust the lab checkbox if necessary. Remove incompatible meetings before changing a course's credit split.
+- **Date sheet** sorts midterms, finals and lab exams by date and time in Pakistan. Overlaps are checked separately within the timetable and the exam list. Select any scheduled item to edit or delete it.
 - **Wallet** subtracts expenses recorded this calendar month from your allowance and divides the remaining whole rupees across the days left, including today. Day boundaries follow Asia/Karachi.
 - **Focus room** logs completed 15, 25 and 50 minute sessions. Its original Web Audio loop can be toggled independently. Keep the tab open while studying.
 
-Records use localStorage. They stay on this browser profile and origin. Avoid confidential records on shared devices. The offline preview, localhost and a Vercel deployment each have separate storage.
+Guest records use localStorage. Avoid confidential records on shared devices. Guest storage is separate for each browser profile and origin. Sign out before leaving a shared device.
 
 ## Build and deployment
 
@@ -32,11 +44,14 @@ npm run build
 npm start
 ```
 
-Check the production site locally. Import the GitHub repository into Vercel with the Next.js preset and the repository root as the project directory. No environment variables are needed. Verify the public deployment URL and the build logs.
+Check the production site locally. Import the GitHub repository into Vercel with the Next.js preset and the repository root as the project directory. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY in Vercel's environment variables before deploying for account support. With both absent, only guest mode is available. Verify the public deployment URL and the build logs.
 
 ## Source guide
 
-- `app/page.jsx` coordinates navigation, records and browser storage.
+- `app/page.jsx` coordinates navigation and dashboard views.
+- `app/Workspace.jsx` handles guest storage, account setup and saves.
+- `app/api/workspace/route.js` and `lib/backend.mjs` implement the HTTP endpoint.
+- `app/Schedule.jsx` and `lib/academic.mjs` implement scheduling and validation.
 - `app/Editor.jsx` contains forms and input checks.
 - `app/Focus.jsx` implements the timer and music.
 - `lib/student.mjs` contains the calculations and editable sample records.
