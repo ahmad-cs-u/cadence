@@ -1,0 +1,26 @@
+# Dependencies and build output
+node_modules/
+.next/
+out/
+build/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local configuration and credentials
+.env*
+!.env.example
+.vercel/
+*.pem
+*.key
+
+# Logs and local tools
+*.log
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Keep coursework documents out of the app repository
+*.docx
+*.doc
