@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { demo, upgrade, validate } from "../lib/academic.mjs";
 import { initial, pakistanDate } from "../lib/student.mjs";
 import Icon from "./Icon";
+import { Account, Welcome } from "./Account";
 
 const storage = "cadence.v1";
+const openTab = "cadence.workspace-open";
 
 async function request(method, payload) {
   const res = await fetch("/api/workspace",{
@@ -11,7 +13,7 @@ async function request(method, payload) {
     body:JSON.stringify(payload)
   });
   const body=await res.json();
-  if(!res.ok) throw Error(body.error || "Unable to reach Cadence.");
+  if(!res.ok) throw Object.assign(new Error(body.error || "Unable to reach Cadence."),{code:body.code});
   return body;
 }
 
@@ -32,52 +34,24 @@ async function completeRegistration() {
   const code=url.searchParams.get("code");
   const failed=["error","error_code","error_description"].some(k=>hash.has(k)||url.searchParams.has(k));
   const legacy=hash.has("access_token") || hash.has("refresh_token");
-  if (!code && !failed && !legacy) return "";
+  if (!code && !failed && !legacy) return {};
   for(const key of ["code","error","error_code","error_description","sb_flow_id"]) url.searchParams.delete(key);
   url.hash="";
   history.replaceState(history.state,"",url.pathname+url.search);
-  if(failed) return "This email link is invalid, expired or already used. If you already confirmed, sign in below.";
-  if(!code) return "This link uses the previous confirmation flow. Sign in with your email and password to continue.";
+  if(failed) return {hint:"This email link is invalid, expired or already used. If you already confirmed, sign in with your password."};
+  if(!code) return {hint:"This is an older email link. Sign in with your email and password to continue."};
   try {
     await request("POST",{action:"confirm",code});
-    return "Sign in with your password to finish opening your account.";
-  } catch(e) {return e.message;}
+    return {confirmed:true};
+  } catch(e) {return {hint:e.message};}
 }
 
-function Account({onClose,initialMessage}) {
-  const ref=useRef(null);
-  const [signup,setSignup]=useState(false);
-  const [message,setMessage]=useState(initialMessage);
-  const [waiting,busy]=useState(false);
-  useEffect(()=>{ref.current.showModal();},[]);
-  async function submit(e) {
-    e.preventDefault();
-    const fields=new FormData(e.currentTarget);
-    setMessage("");
-    busy(true);
-    try {
-      const res=await request("POST",{action:signup?"signup":"login",email:fields.get("email").trim(),password:fields.get("password")});
-      if (res.confirm) {
-        setMessage("Open the confirmation email in this browser to sign in automatically. If you confirm on another device, sign in here with your password.");
-        setSignup(false);
-      } else location.reload();
-    } catch(e){setMessage(e.message);}
-    finally {busy(false);}
-  }
-  return <dialog ref={ref} onCancel={onClose} aria-label="Cadence account">
-    <div className="between"><h2>{signup?"Create account":"Sign in to Cadence"}</h2>
-      <button className="round" aria-label="Close" onClick={onClose}><Icon name="close"/></button></div>
-    <form onSubmit={submit}>
-      <p>Access your courses, schedule and budget on other devices.</p>
-      <label>Email<input name="email" type="email" required autoComplete="email" maxLength="254"/></label>
-      <label>Password<input name="password" type="password" minLength="8" maxLength="256" required
-        autoComplete={signup?"new-password":"current-password"}/></label>
-      {message && <p role="status" className="authMessage">{message}</p>}
-      <button className="primary" disabled={waiting}>{waiting?"Please wait…":signup?"Create account":"Sign in"}</button>
-      <button type="button" className="link" disabled={waiting} onClick={()=>{setSignup(!signup);setMessage("");}}>
-        {signup?"Already registered? Sign in":"New to Cadence? Create an account"}</button>
-    </form>
-  </dialog>;
+// Only signal that cookies or records changed. Other tabs recheck the server.
+function announce(type) {
+  if (typeof BroadcastChannel==="undefined") return;
+  const channel=new BroadcastChannel("cadence.workspace");
+  channel.postMessage(type);
+  channel.close();
 }
 
 function CloudSave({data,user,revision,original,onBusy}) {
@@ -88,11 +62,12 @@ function CloudSave({data,user,revision,original,onBusy}) {
   const [error,setError]=useState("");
   const dirty=data!==saved.current;
   useEffect(()=>{
-    onBusy(dirty || pending);
+    onBusy(error?"unsaved":dirty || pending?"saving":"");
     if(!dirty || pending || error || writing.current) return;
     writing.current=true;
     setPending(true);
     request("PUT",{account:user.id,data,revision:version.current}).then(res=>{
+      if(version.current===0) announce("created");
       saved.current=data;
       version.current=res.revision;
     }).catch(e=>setError(e.message)).finally(()=>{writing.current=false;setPending(false);});
@@ -114,13 +89,16 @@ export function Workspace({children}) {
   const [remote,setRemote]=useState(null);
   const [data,update]=useState(null);
   const [error,report]=useState("");
-  const [modal,show]=useState(false);
-  const [signInHint,setSignInHint]=useState("");
-  const confirmation=useRef(null);
-  const [busy,setBusy]=useState(false);
+  const [hint,setHint]=useState("");
+  const [open,setOpen]=useState(false);
+  const [saveState,setSaveState]=useState("");
   const [temporary,setTemporary]=useState(false);
+  const confirmation=useRef(null);
 
   function loadGuest(){
+    setOpen(false);
+    setRemote(r=>({configured:r?.configured??false}));
+    report("");
     try { update(localData()); }
     catch {
       setTemporary(true);
@@ -128,65 +106,150 @@ export function Workspace({children}) {
       report("Could not read browser records. Your original copy is untouched. New guest edits are temporary.");
     }
   }
+
   useEffect(()=>{
     let disposed=false;
     async function load(){
       try {
         // React development mode can run this effect twice. Reuse the one-time exchange.
         confirmation.current ??= completeRegistration();
-        const hint=await confirmation.current;
+        const result=await confirmation.current;
         if(disposed) return;
         const r=location.protocol==="file:"?{configured:false}:await request("GET");
         if(disposed) return;
         setRemote(r);
-        if (!r.user) {
-          loadGuest();
-          if (hint && r.configured) {
-            setSignInHint(hint);
-            show(true);
-          }
+        if (!r.configured) {loadGuest();return;}
+        if(result.hint) setHint(result.hint);
+        if(!r.user) {
+          if(result.confirmed) setHint("Your email link was accepted. Sign in using your password.");
+          return;
         }
-        else if (r.data) update(r.data);
+        // A fresh visit always identifies a saved session before opening any personal records.
+        let reload=false;
+        try {
+          reload=performance.getEntriesByType("navigation")[0]?.type==="reload" &&
+            sessionStorage.getItem(openTab)==="yes";
+        } catch { /* If storage is unavailable, show the account chooser. */ }
+        if(result.confirmed || (reload && !result.hint)) {
+          update(r.data);
+          setOpen(true);
+        }
+        if(result.confirmed) announce("signed-in");
       } catch(e){ if(!disposed) report(e.message); }
     }
     load();
     return ()=>{disposed=true;};
   },[]);
+
+  // This tab preference only controls the welcome screen. It cannot grant a session.
+  useEffect(()=>{
+    if(!remote) return;
+    try {
+      if(remote.user && open) sessionStorage.setItem(openTab,"yes");
+      else sessionStorage.removeItem(openTab);
+    } catch { /* Cookies are still checked by the server. */ }
+  },[remote,open]);
+
+  useEffect(()=>{
+    if(typeof BroadcastChannel==="undefined") return;
+    const channel=new BroadcastChannel("cadence.workspace");
+    let disposed=false;
+    channel.onmessage=async ({data:event})=>{
+      if(event==="created" && (!open || data)) return;
+      if(event==="signed-out" && !remote?.user) return;
+      if(saveState) {
+        report("Your account changed in another tab. Save a copy of unsaved edits before reloading.");
+        return;
+      }
+      try {
+        const next=await request("GET");
+        if(disposed) return;
+        if(next.user && !remote?.user && data) {
+          report("Signed in in another tab. Return to sign-in to open your account. These guest records stay on this device.");
+          return;
+        }
+        setRemote(next);
+        update(next.data??null);
+        setOpen(!!next.user);
+        setHint("");
+        report("");
+      } catch(e){if(!disposed) report(e.message);}
+    };
+    return ()=>{disposed=true;channel.close();};
+  },[remote,data,open,saveState]);
+
   useEffect(()=>{
     if(!data || !remote || remote.user || temporary) return;
     try {localStorage.setItem(storage,JSON.stringify(data));}
     catch {setTemporary(true);report("Browser storage unavailable. Changes are temporary.");}
   },[data,remote,temporary]);
 
-  async function logout(){
-    if(busy || !confirm("Sign out and return to the guest workspace on this device?")) return;
-    try {await request("DELETE");location.reload();}
-    catch(e){report(e.message);}
+  async function signedIn(announceLogin=true) {
+    try {
+      const next=await request("GET");
+      if(!next.user) throw Error("Your browser did not keep the session. Allow cookies for this site and try again.");
+      setRemote(next);
+      update(next.data);
+      setOpen(true);
+      setHint("");
+      report("");
+      if(announceLogin) announce("signed-in");
+    } catch(e) {
+      setRemote(null);
+      report(e.message);
+    }
   }
 
-  if(!remote || !data) return <main className="welcome"><div className="card stack">
-    <h2><Icon name="brand"/>Cadence</h2>
-    {error && <p role="alert">{error}</p>}
-    {!remote && (!error ? <p>Opening your workspace…</p> : <>
+  async function logout(){
+    if(saveState==="saving") return;
+    if(saveState==="unsaved" && !confirm("Your latest edits are unsaved. Sign out and discard them?")) return;
+    try {
+      await request("DELETE");
+      setSaveState("");
+      setOpen(false);
+      setRemote({configured:true});
+      update(null);
+      setHint("");
+      report("");
+      announce("signed-out");
+    } catch(e){report(e.message);}
+  }
+
+  if(!remote) return <Welcome>
+    {error ? <>
+      <h1>Can’t open Cadence</h1>
+      <p role="alert">{error}</p>
       <button className="primary" onClick={()=>location.reload()}>Retry</button>
-      <button className="link" onClick={()=>{report("");setRemote({configured:false});loadGuest();}}>Continue as guest</button>
-      <button className="link" onClick={logout}>Sign out</button></>)}
-    {remote?.user && <>
-      <h2>Set up your workspace</h2>
-      <p>Signed in as {remote.user.email}. Start fresh or copy this browser’s guest records, including sample data, into your account. The guest copy stays on this device.</p>
-      <button className="primary" onClick={()=>{report("");update(initial(pakistanDate(),false));}}>Start empty</button>
-      <button className="link" onClick={()=>{try{report("");update(localData());}catch{report("Guest records cannot be imported.");}}}>Copy guest records</button>
       <button className="link" onClick={logout}>Sign out</button>
-    </>}
-  </div></main>;
+      <button className="guestLink" onClick={loadGuest}>Continue as guest</button>
+    </>:<p aria-live="polite">Checking your session…</p>}
+  </Welcome>;
 
   const user=remote.user;
-  const account=remote.configured && <button className="settings" disabled={busy} title={user?.email}
-    onClick={user?logout:()=>show(true)}><Icon name="account"/>{user?"Sign out":"Sign in"}</button>;
-  const status=user?<CloudSave data={data} user={user} revision={remote.revision} original={remote.data} onBusy={setBusy}/>:
+  if(!user && !data) return <Account request={request} initialMessage={hint} onSignedIn={signedIn} onGuest={loadGuest}/>;
+  if(user && !open) return <Welcome>
+    <h1>Welcome back</h1>
+    {hint && <p className="authMessage" role="status">{hint}</p>}
+    <p>This browser is signed in as <strong>{user.email}</strong>.</p>
+    {error && <p role="alert">{error}</p>}
+    <button className="primary" onClick={()=>signedIn(false)}>Continue to Cadence <Icon name="arrow" size={17}/></button>
+    <button className="link" onClick={logout}>Sign out and switch account</button>
+  </Welcome>;
+  if(!data) return <Welcome>
+    <h1>Set up your workspace</h1>
+    <p>Signed in as <strong>{user.email}</strong>. Start fresh or copy this browser’s guest records, including sample data, into your account. The guest copy stays on this device.</p>
+    {error && <p role="alert">{error}</p>}
+    <button className="primary" onClick={()=>{report("");update(initial(pakistanDate(),false));}}>Start empty</button>
+    <button className="link" onClick={()=>{try{report("");update(localData());}catch{report("Guest records cannot be imported.");}}}>Copy guest records</button>
+    <button className="link" onClick={logout}>Sign out</button>
+  </Welcome>;
+
+  const account=<div className="accountInfo">
+    <small title={user?.email}>{user?.email || "Guest workspace"}</small>
+    {remote.configured && <button className="settings" disabled={saveState==="saving"}
+      onClick={user?logout:()=>location.reload()}><Icon name="account"/>{user?"Sign out":"Sign in"}</button>}
+  </div>;
+  const status=user?<CloudSave key={user.id} data={data} user={user} revision={remote.revision} original={remote.data} onBusy={setSaveState}/>:
     temporary?"Temporary guest session":"Guest · Saved in this browser";
-  return <>
-    {children({data,update,account,status,user,error})}
-    {modal && <Account initialMessage={signInHint} onClose={()=>{show(false);setSignInHint("");}}/>}
-  </>;
+  return <div key={user?.id??"guest"}>{children({data,update,account,status,user,error})}</div>;
 }

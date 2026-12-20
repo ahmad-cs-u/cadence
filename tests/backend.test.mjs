@@ -54,8 +54,40 @@ test("failed email exchange and unconfirmed sign-in give actionable messages wit
   const error=await post({action:"confirm",code:"expired-code"});
   assert.match((await error.json()).error,/expired/);
   const login=await post({action:"login",email:"u@example.org",password:"test-only"});
-  assert.match((await login.json()).error,/unconfirmed/);
+  assert.equal((await login.json()).code,"unconfirmed");
   assert.equal(jar.size,1);
+});
+
+test("resending a confirmation binds the latest link and never resends a password",async()=>{
+  const jar=new Map();
+  jar.set=(key,value,options)=>Map.prototype.set.call(jar,key,{value,...options});
+  const calls=[];
+  const send=async(url,opts)=>{
+    calls.push({url:new URL(url),body:JSON.parse(opts.body)});
+    return Response.json({});
+  };
+  const post=action=>handleWorkspace(request("POST",{action,email:"u@example.org",password:"test-only"}),jar,config,send);
+  await post("signup");
+  const previous=jar.get("cadence-signup-verifier").value;
+  assert.deepEqual(await (await post("resend")).json(),{confirm:true});
+  const secret=jar.get("cadence-signup-verifier");
+  assert.notEqual(secret.value,previous);
+  assert.ok(secret.httpOnly);
+  assert.equal(calls[1].url.pathname,"/auth/v1/resend");
+  assert.equal(calls[1].url.searchParams.get("redirect_to"),origin+"/");
+  assert.deepEqual(calls[1].body,{email:"u@example.org",type:"signup",code_challenge_method:"s256",
+    code_challenge:createHash("sha256").update(secret.value).digest("base64url")});
+});
+
+test("sign in uses the password endpoint and leaves existing signup state intact on failure",async()=>{
+  const jar=new Map();
+  const send=async url=>{
+    assert.ok(url.endsWith("/token?grant_type=password"));
+    return Response.json({error_code:"invalid_credentials"},{status:400});
+  };
+  const result=await handleWorkspace(request("POST",{action:"login",email:"u@example.org",password:"testme"}),jar,config,send);
+  assert.match((await result.json()).error,/Email or password incorrect/);
+  assert.equal(jar.size,0);
 });
 
 test("authenticated API sends a user token to RPCs, rejects invalid saves and handles stale revisions",async()=>{
@@ -96,9 +128,11 @@ test("sign-in and refresh keep tokens in HttpOnly cookies, logout expires them",
     assert.ok(opts.secure && opts.httpOnly);
     assert.equal(opts.sameSite,"lax");
   }
+  assert.equal(jar.get("cadence-refresh").maxAge,undefined);
   jar.delete("cadence-access");
   assert.equal((await (await run(request())).json()).user.id,"u");
   assert.equal(jar.get("cadence-access").value,"access");
+  assert.equal(jar.get("cadence-refresh").maxAge,undefined);
   await run(request("DELETE"));
   for (const opts of jar.values()) assert.equal(opts.maxAge,0);
 });
