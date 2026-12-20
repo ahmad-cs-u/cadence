@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Icon from "./Icon";
+import Gallery, { Painting } from "./Gallery";
+import { artworks } from "../lib/gallery.mjs";
 
 function playMusic() {
   const audio = new AudioContext();
@@ -32,6 +34,18 @@ function playMusic() {
 }
 
 export default function Focus({ full, onFinish, resetKey }) {
+  const [active,setActive]=useState(null);
+  const [unavailable,setUnavailable]=useState(false);
+  const choice="cadence.focus-art";
+  useEffect(()=>{
+    try {setActive(artworks.find(w=>w.id===localStorage.getItem(choice))??null);}
+    catch { /* Preferences are optional. */ }
+  },[]);
+  function select(work) {
+    setUnavailable(false);
+    setActive(work);
+    try {localStorage.setItem(choice,work?.id??"");} catch { /* Use this tab only. */ }
+  }
   const [minutes, choose] = useState(25);
   const [left, setLeft] = useState(1500);
   const [end, setEnd] = useState(0);
@@ -74,7 +88,9 @@ export default function Focus({ full, onFinish, resetKey }) {
     } catch { setError("Audio unavailable in this browser."); }
   }
   const pad = n => String(n).padStart(2, "0");
-  return <section className={"scene " + (full ? "wide" : "")}>
+  return <div className={"focusSpace"+(full?" stack":"")}>
+    <section className={"scene " + (full ? "wide" : "")+(active&&!unavailable?" painted":"")}>
+    {active && !unavailable && <Painting key={active.id} work={active} onUnavailable={()=>setUnavailable(true)}/>}
     <h2><Icon name="Focus" size={21}/>Focus room</h2>
     <div className="pills">{[15,25,50].map(n =>
       <button key={n} disabled={!!end} aria-pressed={minutes===n} onClick={()=>reset(n)}>{n} min</button>)}</div>
@@ -92,6 +108,11 @@ export default function Focus({ full, onFinish, resetKey }) {
       <button className="round" aria-label="Ambient music" title="Ambient music" aria-pressed={music} onClick={toggleMusic}><Icon name={music?"sound":"mute"} size={18}/></button>
     </div>
     {error && <small>{error}</small>}
-    <span className="location"><Icon name="pin" size={14}/>Islamabad</span>
-  </section>;
+    <span className="location"><Icon name="pin" size={14}/>{active&&!unavailable?active.title:"Islamabad"}</span>
+    </section>
+    {full && <>
+      {unavailable && <p>Artwork unavailable. Showing Islamabad until you retry or select another work.</p>}
+      <Gallery active={active} select={select}/>
+    </>}
+  </div>;
 }

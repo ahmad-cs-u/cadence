@@ -113,6 +113,19 @@ test("authenticated API sends a user token to RPCs, rejects invalid saves and ha
   assert.equal((await run("PUT",{...change,revision:0})).status,409);
 });
 
+test("marks saving is advertised only after the database upgrade, including on new accounts",async()=>{
+  const jar=new Map([["cadence-access",{value:"test-token"}]]);
+  const data=initial("2026-12-20",false);
+  for(const workspace of [null,{revision:1,data},{revision:0,data:null,marksEnabled:true},{revision:1,data,marksEnabled:true}]){
+    const send=async url=>Response.json(url.endsWith("/user")?{id:"u"}:workspace);
+    const response=await handleWorkspace(request(),jar,config,send);
+    assert.equal(response.status,200);
+    const loaded=await response.json();
+    assert.equal(loaded.marksEnabled,workspace?.marksEnabled===true);
+    assert.deepEqual(loaded.data,workspace?.data??null);
+  }
+});
+
 test("sign-in and refresh keep tokens in HttpOnly cookies, logout expires them",async()=>{
   const jar=new Map();
   jar.set=(key,value,options)=>Map.prototype.set.call(jar,key,{value,...options});

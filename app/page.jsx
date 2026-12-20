@@ -6,11 +6,12 @@ import { Workspace } from "./Workspace";
 import Schedule, { CourseDetail } from "./Schedule";
 import Icon from "./Icon";
 import Focus from "./Focus";
+import Marks from "./Marks";
 import Editor from "./Editor";
 
-const pages = ["Overview", "Planner", "Courses", "Timetable", "Exams", "Wallet", "Focus"];
+const pages = ["Overview", "Planner", "Courses", "Marks", "Timetable", "Exams", "Wallet", "Focus"];
 const rupees = amount => "Rs. " + amount.toLocaleString("en-US");
-const label = p => ({Focus:"Focus room",Exams:"Date sheet"}[p] || p);
+const label = p => ({Focus:"Focus room",Exams:"Date sheet",Marks:"Marks calculator"}[p] || p);
 
 function Heading({title, target, go, children}) {
   return <div className="between heading"><h2>{title}</h2>
@@ -21,8 +22,9 @@ export default function Page() {
   return <Workspace>{props=><Dashboard {...props}/>}</Workspace>;
 }
 
-function Dashboard({data,update,account,status,user,error}) {
+function Dashboard({data,update,account,status,user,error,marksEnabled}) {
   const [view, go] = useState("Overview");
+  const [selected,select]=useState("");
   const [today, setDay] = useState(pakistanDate);
   const [editor, setEditor] = useState(null);
   const [quick, setQuick] = useState(false);
@@ -74,7 +76,7 @@ function Dashboard({data,update,account,status,user,error}) {
   const pending = data.tasks.filter(t=>!t.done).length;
   const formatDate = date => date===today?"Today":date===offset(today,1)?"Tomorrow":dateLabel(date);
   const open = overview?navigate:null;
-  const addKind = { Planner:"Task", Courses:"Course", Wallet:"Expense", Timetable:"Class", Exams:"Exam" }[view];
+  const addKind = { Planner:"Task", Courses:"Course", Marks:"Course", Wallet:"Expense", Timetable:"Class", Exams:"Exam" }[view];
   return <div className="shell" onKeyDown={e=>{if(e.key==="Escape"){setMenu(false);setQuick(false);}}}>
     {menu && <button className="shade" aria-label="Close navigation" onClick={()=>setMenu(false)}/>}
     <aside className={menu?"visible":""}>
@@ -104,6 +106,7 @@ function Dashboard({data,update,account,status,user,error}) {
       {error && <p role="alert">{error}</p>}
       <div className={overview?"grid":"stack"}>
         <div hidden={!overview && view!=="Focus"}><Focus full={view==="Focus"} onFinish={finish} resetKey={resetKey}/></div>
+        <div hidden={view!=="Marks"}><Marks key={resetKey} courses={data.courses} enabled={marksEnabled} {...{selected,select,update,edit}}/></div>
         {(view==="Timetable"||view==="Exams") && <Schedule data={data} edit={edit} today={today} exams={view==="Exams"}/>}
         {view==="Focus" && <section className="card">
           <Heading title="Focus history"><small>{focused} min today</small></Heading>
@@ -151,7 +154,7 @@ function Dashboard({data,update,account,status,user,error}) {
           <Heading title="Attendance" target="Courses" go={open}>
             <button className="link" onClick={()=>edit("Settings")}>{data.target}% minimum<Icon name="edit" size={16}/></button>
           </Heading>
-          {!overview && <p>Projected semester GPA <strong>{gpa(data.courses)}</strong> / 4.00 · Only courses with grade points count.</p>}
+          {!overview && <p>Recorded GPA <strong>{gpa(data.courses)}</strong> / 4.00 · Only courses with grade points count. <button className="link" onClick={()=>navigate("Marks")}>Plan finals <Icon name="arrow" size={15}/></button></p>}
           {!data.courses.length && <p>Add a course to track attendance.</p>}
           {data.courses.slice(0,overview?4:undefined).map(c=>{
             const {percent,advice}=attendance(c,data.target);

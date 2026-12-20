@@ -48,6 +48,74 @@ header{margin-bottom:30px}
 .grid{grid-template-columns:minmax(0,1.45fr) minmax(340px,1fr)}
 .stack{grid-template-columns:minmax(0,1fr)}
 .grid>*{min-width:0}
+.focusSpace:not(.stack){height:100%}
+.scene.painted{background:#20352f;isolation:isolate;color:#fff}
+.painted>img,.painted:before{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2}
+.painted:before{content:"";background:linear-gradient(90deg,#071d1ceb,#071d1c80 42%,#071d1c05 80%);z-index:-1}
+.scene.painted .pills button{background:#152d29bb;color:#fff}
+.scene.painted .pills [aria-pressed=true],.scene.painted .primary{background:#fff1d8;color:var(--ink)}
+.painted .location{background:#152d29bb;padding:4px 10px;border-radius:8px}
+.frames{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 18px;margin-top:21px}
+.artTile{width:100%;aspect-ratio:1.62;position:relative;overflow:hidden;border-radius:12px;display:flex}
+.artTile img{display:block;width:100%;height:100%;position:absolute;inset:0;object-fit:cover;transition:transform .35s}
+.artTile:hover img{transform:scale(1.04)}
+.artTile[aria-pressed=true]{outline:3px solid var(--green);outline-offset:3px}
+.artTile span{position:absolute;bottom:9px;right:9px;padding:5px 9px;display:flex;align-items:center;gap:6px;border-radius:9px;font-size:12px;background:white}
+.artTile small{color:white}
+.frames h3{margin:12px 0 3px;line-height:1.25;letter-spacing:-.02em;font-size:16px}
+.frames .flex{margin-top:8px;flex-wrap:wrap}
+.gallery a,.scale a{text-decoration:none;color:var(--green)}
+.gallery button:disabled{opacity:.65}
+.artViewer{width:min(920px,95vw);max-height:96svh}
+.artViewer img{display:block;width:100%;height:66svh;object-fit:contain;margin:16px 0;background:#f4f4ef}
+.artViewer .between{flex-wrap:wrap}
+.marks .pills{margin:0;flex-wrap:wrap}
+.marks .pills button{padding:10px 17px;font-size:14px;background:#e5ebe5}
+.marks .pills [aria-pressed=true]{background:var(--ink)}
+.marksGrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(320px,1fr);align-items:start;gap:22px}
+.marksGrid .stack{align-items:start}
+.marksGrid .marksSummary{position:sticky;top:20px}
+.marks .card>p{margin-top:8px}
+.marks .card>label{display:block}
+.marks input,.marks select{width:100%;min-width:0;border:1px solid #d5ddd6;border-radius:10px;background:#fbfcf9;font:inherit;font-weight:500;font-size:16px;padding:11px;margin-top:6px}
+.marks .pair{margin-top:18px}
+.score span{position:relative;display:block}
+.score span:has(small) input{padding-right:44px}
+.score small{position:absolute;right:11px;top:calc(50% + 3px);transform:translateY(-50%);pointer-events:none}
+.marks input:invalid{border-color:#bd5132}
+.marksNotice{padding:14px;background:#ffeddd;border-radius:10px;color:#753e2b}
+.labScore{display:grid;grid-template-columns:56px repeat(2,minmax(0,1fr));gap:14px;align-items:center;margin-top:14px}
+.labScore b{font-size:14px;margin-top:20px}
+.marksLine{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:14px;border-top:1px solid var(--line);padding-top:11px;font-size:14px}
+.marksLine b{white-space:nowrap}
+.marksActions{margin:20px 0 10px}
+.targetResult{margin:18px 0 14px;padding:20px;background:#e9f3eb;border-radius:15px;overflow-wrap:anywhere}
+.targetResult>strong{font-size:42px;line-height:1.35;letter-spacing:-.045em;font-weight:650}
+.targetResult strong span{font-size:19px;font-weight:500;letter-spacing:0}
+.targetResult p{color:var(--ink)}
+.targetResult p[role=alert]{color:#a54d2d}
+.targetResult h2{margin:9px 0;font-size:23px}
+.targetResult .marksLine{border-color:#cadbcf}
+.scale summary{font-weight:600;cursor:pointer}
+.scale table{border-collapse:collapse;width:100%;font-size:14px;margin:14px 0}
+.scale td,.scale th{text-align:left;padding:6px;border-bottom:1px solid var(--line)}
+.scale td:last-child,.scale th:last-child{text-align:right}
+.scale a{display:block;margin-top:8px;font-size:14px}
+.marks button:disabled{opacity:.5}
+@media(max-width:840px){
+  .marksGrid{grid-template-columns:minmax(0,1fr)}
+  .marksGrid .marksSummary{position:static}
+  .frames{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:540px){
+  .frames{grid-template-columns:minmax(0,1fr)}
+  .marks .pair,.labScore{gap:10px}
+  .marks .pair{align-items:end}
+  .labScore{grid-template-columns:42px repeat(2,minmax(0,1fr))}
+  .targetResult{padding:15px}
+  .marks .pills button{padding:9px 12px}
+  .painted:before{background:linear-gradient(90deg,#071d1ce6,#071d1c30)}
+}
 .card,.scene{border-radius:22px;background:white;padding:25px 28px;border:1px solid var(--line);box-shadow:0 3px 7px #293a2a03;overflow:hidden}
 .heading{margin-bottom:13px}
 .link{color:var(--green);font-size:13px;font-weight:600;gap:6px}

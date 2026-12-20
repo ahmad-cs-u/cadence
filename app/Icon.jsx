@@ -1,4 +1,5 @@
 const paths = {
+  Marks:"M5 2h14v20H5zM8 6h8v3H8zM9 13h.1m3 0h.1m3 0h.1M9 17h.1m3 0h.1m3 0h.1",
   Timetable:"M3 4h18v16H3zM3 9h18M3 14h18M9 9v11m6-11v11",
   Exams:"M6 3h9l4 4v14H5V3zM14 3v5h5M9 12h6m-6 4h4",
   account:"M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 0 1 16 0",

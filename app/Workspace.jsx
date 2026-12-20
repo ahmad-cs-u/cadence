@@ -240,7 +240,17 @@ export function Workspace({children}) {
     <p>Signed in as <strong>{user.email}</strong>. Start fresh or copy this browser’s guest records, including sample data, into your account. The guest copy stays on this device.</p>
     {error && <p role="alert">{error}</p>}
     <button className="primary" onClick={()=>{report("");update(initial(pakistanDate(),false));}}>Start empty</button>
-    <button className="link" onClick={()=>{try{report("");update(localData());}catch{report("Guest records cannot be imported.");}}}>Copy guest records</button>
+    <button className="link" onClick={()=>{
+      try {
+        const guest=localData();
+        if(!remote.marksEnabled && guest.courses.some(c=>c.marks)) {
+          report("Run the updated supabase/setup.sql before importing guest marks.");
+          return;
+        }
+        report("");
+        update(guest);
+      } catch {report("Guest records cannot be imported.");}
+    }}>Copy guest records</button>
     <button className="link" onClick={logout}>Sign out</button>
   </Welcome>;
 
@@ -251,5 +261,6 @@ export function Workspace({children}) {
   </div>;
   const status=user?<CloudSave key={user.id} data={data} user={user} revision={remote.revision} original={remote.data} onBusy={setSaveState}/>:
     temporary?"Temporary guest session":"Guest · Saved in this browser";
-  return <div key={user?.id??"guest"}>{children({data,update,account,status,user,error})}</div>;
+  return <div key={user?.id??"guest"}>{children({data,update,account,status,user,error,
+    marksEnabled:!user || remote.marksEnabled})}</div>;
 }

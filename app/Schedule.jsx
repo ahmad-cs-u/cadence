@@ -8,7 +8,7 @@ export function CourseDetail({course:c,data}) {
     <span className="counts">{["Quiz","Assignment"].map(type=>{
       const {planned,done,total}=progress(data,c,type);
       return <span key={type}><b>{done}/{total}</b> {type==="Quiz"?"quizzes":"assignments"} done · {planned} planned</span>;
-    })}</span>
+    })}{c.lab && <span><b>{c.marks?.labs.filter(a=>a.earned!==null && a.max!==null).length??0}/4</b> lab assignments scored · {c.marks?.labMid!=null?1:0}/1 lab midterm · {c.marks?.labFinal!=null?1:0}/1 lab final</span>}</span>
   </>;
 }
 

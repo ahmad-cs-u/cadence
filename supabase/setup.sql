@@ -1,4 +1,4 @@
--- Run once in the SQL Editor of a fresh Supabase project.
+-- Run in the SQL Editor of the Cadence project. Safe to rerun to add marks.
 -- Only the two RPCs are exposed through the default public Data API schema.
 begin;
 create schema if not exists cadence;
@@ -23,6 +23,8 @@ create table if not exists cadence.courses (
   points numeric check (points between 0 and 4),
   primary key(owner,id)
 );
+-- Existing courses keep their grade points and start without a what-if plan.
+alter table cadence.courses add column if not exists marks jsonb;
 create table if not exists cadence.tasks (
   owner uuid default auth.uid() references cadence.profiles(owner) on delete cascade,
   id varchar(64), pos int not null, title varchar(80) not null, course varchar(64),
@@ -73,15 +75,16 @@ end $$;
 
 create or replace function public.cadence_load()
 returns jsonb language sql stable security invoker set search_path = '' as $$
-  select jsonb_build_object('revision',p.revision,'data',
+  select coalesce((select jsonb_build_object('revision',p.revision,'marksEnabled',true,'data',
     (to_jsonb(p)-'owner'-'revision') || jsonb_build_object(
-      'courses', coalesce((select jsonb_agg(to_jsonb(r)-'owner'-'pos' order by pos) from cadence.courses r where owner=p.owner),'[]'),
+      'courses', coalesce((select jsonb_agg((case when r.marks is null then to_jsonb(r)-'marks' else to_jsonb(r) end)-'owner'-'pos' order by pos) from cadence.courses r where owner=p.owner),'[]'),
       'tasks', coalesce((select jsonb_agg((to_jsonb(r)-'owner'-'pos') || jsonb_build_object('course',coalesce(course,'')) order by pos) from cadence.tasks r where owner=p.owner),'[]'),
       'classes', coalesce((select jsonb_agg(to_jsonb(r)-'owner'-'pos' order by pos) from cadence.classes r where owner=p.owner),'[]'),
       'exams', coalesce((select jsonb_agg(to_jsonb(r)-'owner'-'pos' order by pos) from cadence.exams r where owner=p.owner),'[]'),
       'expenses', coalesce((select jsonb_agg(to_jsonb(r)-'owner'-'pos' order by pos) from cadence.expenses r where owner=p.owner),'[]'),
       'sessions', coalesce((select jsonb_agg(to_jsonb(r)-'owner'-'pos' order by pos) from cadence.sessions r where owner=p.owner),'[]')
-    )) from cadence.profiles p where p.owner=auth.uid();
+    )) from cadence.profiles p where p.owner=auth.uid()),
+    jsonb_build_object('revision',0,'data',null,'marksEnabled',true));
 $$;
 
 -- One transaction per save. Compare revisions before replacing this user's small dataset.
@@ -108,9 +111,9 @@ begin
   delete from cadence.courses where owner=uid; -- cascades to classes and exams
   delete from cadence.expenses where owner=uid;
   delete from cadence.sessions where owner=uid;
-  insert into cadence.courses (id,pos,title,credits,lab,quizzes,assignments,held,attended,points)
+  insert into cadence.courses (id,pos,title,credits,lab,quizzes,assignments,held,attended,points,marks)
     select x->>'id',n,x->>'title',(x->>'credits')::int,(x->>'lab')::boolean,(x->>'quizzes')::int,
-      (x->>'assignments')::int,(x->>'held')::int,(x->>'attended')::int,(x->>'points')::numeric
+      (x->>'assignments')::int,(x->>'held')::int,(x->>'attended')::int,(x->>'points')::numeric,nullif(x->'marks','null'::jsonb)
     from jsonb_array_elements(payload->'courses') with ordinality as a(x,n);
   insert into cadence.tasks (id,pos,title,course,type,date,done)
     select x->>'id',n,x->>'title',nullif(x->>'course',''),x->>'type',(x->>'date')::date,(x->>'done')::boolean
